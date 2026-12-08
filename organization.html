@@ -1356,12 +1356,17 @@
       <div class="promotional-panel">
         <div class="promotional-tabs">
           <button class="promotional-tab active" type="button" data-promo-view="currentQuotes">CURRENT QUOTES</button>
+          <button class="promotional-tab" type="button" data-promo-view="previousQuotes">PREVIOUS QUOTES</button>
           <button class="promotional-tab" type="button" data-promo-view="previousOrders">PREVIOUS ORDERS</button>
         </div>
         <div class="promotional-content">
           <div class="promo-view active" id="currentQuotes">
             <div class="current-quote-list" id="currentQuotesList"></div>
-            <div class="promo-empty" id="emptyCurrentQuotes">No current Promotional quotes.</div>
+            <div class="promo-empty" id="emptyCurrentQuotes">No current quotes.</div>
+          </div>
+          <div class="promo-view" id="previousQuotes">
+            <div class="current-quote-list" id="previousQuotesList"></div>
+            <div class="promo-empty" id="emptyPreviousQuotes">No previous quotes.</div>
           </div>
           <div class="promo-view" id="previousOrders"><div class="previous-orders-list" id="previousOrdersList"></div><div class="promo-empty" id="emptyPreviousOrders" style="display:none;">No previous Promotional orders are available for this organization.</div></div>
         </div>
@@ -1966,7 +1971,8 @@
     }
 
     let latestOrganizationQuotes = [];
-    const currentQuoteStatuses = new Set(["request_received","pricing","quote_ready","approved"]);
+    const currentQuoteStatuses = new Set(["request_received","pricing","quote_ready"]);
+    const previousQuoteStatuses = new Set(["approved","invoiced","completed"]);
     const quoteReviewOverlay = document.getElementById("quoteReviewOverlay");
     const quoteReviewApprove = document.getElementById("quoteReviewApprove");
     document.getElementById("quoteReviewClose").onclick = closeQuoteReview;
@@ -2059,12 +2065,21 @@
       quoteReviewOverlay.classList.add("open");
     }
 
-    function renderCurrentQuotes(quotes) {
-      const list = document.getElementById("currentQuotesList");
-      const empty = document.getElementById("emptyCurrentQuotes");
-      if (!list || !empty) return;
-      const promotional = (quotes || []).filter(q => currentQuoteStatuses.has(String(q.status || "").toLowerCase()));
-      const crm = CRM_ORGANIZATION_QUOTES.filter(q => !["cancelled","canceled","deleted","void"].includes(String(q.status || "").toLowerCase()));
+    function renderQuotes(quotes) {
+      renderQuoteList("currentQuotesList", "emptyCurrentQuotes", quotes, false);
+      renderQuoteList("previousQuotesList", "emptyPreviousQuotes", quotes, true);
+    }
+
+    function renderQuoteList(listId, emptyId, quotes, previous) {
+      const list = document.getElementById(listId);
+      const empty = document.getElementById(emptyId);
+      const quoteStatus = quote => String(quote.status || "").trim().toLowerCase();
+      const promotional = quotes.filter(quote => (previous ? previousQuoteStatuses : currentQuoteStatuses).has(quoteStatus(quote)));
+      const crm = CRM_ORGANIZATION_QUOTES.filter(quote => {
+        const status = quoteStatus(quote);
+        if (previous) return previousQuoteStatuses.has(status);
+        return !previousQuoteStatuses.has(status) && !["cancelled","canceled","deleted","void"].includes(status);
+      });
       list.replaceChildren();
       empty.style.display = (promotional.length || crm.length) ? "none" : "block";
       const combined = [
@@ -2093,7 +2108,7 @@
         const payload = await response.json();
         if (!response.ok || !payload.ok) throw new Error(payload.error || "Unable to load quotes");
         latestOrganizationQuotes = (payload.quotes || []).filter(q => !q.organization_id || q.organization_id === ORGANIZATION.id);
-        renderCurrentQuotes(latestOrganizationQuotes);
+        renderQuotes(latestOrganizationQuotes);
         const readyQuotes = latestOrganizationQuotes.filter(q => q.status === "quote_ready");
         const actionBox = document.getElementById("quoteApprovalAction");
         if (!readyQuotes.length) {actionBox.classList.remove("show");return;}
@@ -2108,7 +2123,7 @@
           detail.textContent = "Review your pending quotes and approve the ones you want to move forward.";
         }
         document.getElementById("reviewQuoteButton").onclick = () => openQuoteReview(readyQuotes[0].id);
-      } catch(error) {console.error("Quote approval check:",error);renderCurrentQuotes([]);}
+      } catch(error) {console.error("Quote approval check:",error);renderQuotes([]);}
     }
 
     function renderOrganization() {
@@ -2164,7 +2179,7 @@
         " transactions are organized automatically by their transaction date into Q1, Q2, Q3, and Q4 2026.";
 
       document.getElementById("promotionalDescription").textContent =
-        "Current quotes and previous Promotional orders for " + ORGANIZATION.name + ".";
+        "Current and previous quotes and promotional orders for " + ORGANIZATION.name + ".";
 
       const logoContainer =
         document.getElementById(
