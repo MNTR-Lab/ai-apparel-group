@@ -1356,9 +1356,14 @@
     <section class="section" id="unpaidInvoices">
       <div class="section-heading"><div><h2>Unpaid Invoices</h2><p>Outstanding invoices associated with this organization.</p></div></div>
       <div class="promotional-panel"><div class="promotional-content">
+        <div id="invoicePaymentMessage" role="status"></div>
         <div class="current-quote-list" id="unpaidInvoiceList"></div>
         <div class="promo-empty" id="emptyUnpaidInvoices">No unpaid invoices. You're all caught up.</div>
       </div></div>
+      <div id="confirmedPaidInvoices" hidden>
+        <h3>Paid Invoices</h3>
+        <div class="current-quote-list" id="confirmedPaidInvoiceList"></div>
+      </div>
     </section>
 
     <!-- CONNECTED SERVICES -->
@@ -2568,6 +2573,28 @@
       });
     }
 
+    async function confirmInvoicePayment(invoice, invoiceNumber, button) {
+      if (!window.confirm("Mark invoice " + invoiceNumber + " as paid in the rewards portal?")) return;
+      const message = document.getElementById("invoicePaymentMessage");
+      button.disabled = true;
+      message.textContent = "";
+      try {
+        const {data, error} = await supabaseClient.auth.getSession();
+        if (error || !data.session) throw new Error("Sign in again to confirm this payment.");
+        const url = "https://qpavspvpdebtbbffdcmo.supabase.co/functions/v1/ai-apparel-org-feed?organization_id=" + encodeURIComponent(ORGANIZATION.id);
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {"Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token},
+          body: JSON.stringify({invoiceKey: invoice.paymentKey})
+        });
+        if (!response.ok) throw new Error("Unable to mark this invoice as paid. Refresh the page and try again.");
+        window.location.reload();
+      } catch (error) {
+        message.textContent = error.message;
+        button.disabled = false;
+      }
+    }
+
     function renderUnpaidInvoices(invoices) {
       const list=document.getElementById("unpaidInvoiceList"), empty=document.getElementById("emptyUnpaidInvoices"), badge=document.getElementById("invoiceBadge");
       if(!list||!empty)return;
@@ -2585,8 +2612,28 @@
         card.className="current-quote-card";
         const payUrl=String(inv.paymentUrl||"").trim();
         card.innerHTML=`<div class="current-quote-main"><div class="current-quote-number">INVOICE ${escapeHtml(invoiceNumber)}</div><div class="current-quote-project">${jobNumber?"Promotional Job "+escapeHtml(jobNumber):"Organization Invoice"}${invoiceDate?" • "+formatDate(invoiceDate):""}${inv.draftNumber&&inv.draftNumber!==invoiceNumber?`<br><span class="muted">Original draft ${escapeHtml(inv.draftNumber)}</span>`:""}</div></div><div class="current-quote-status ready">${escapeHtml(status)}</div><div class="current-quote-total">${formatMoney(inv.total||0)}</div>${payUrl?`<a class="partner-action-button" href="${escapeHtml(payUrl)}" target="_blank" rel="noopener noreferrer">PAY INVOICE →</a>`:""}`;
+        if (inv.paymentKey) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "partner-action-button";
+          button.textContent = "Mark as paid";
+          button.addEventListener("click", () => confirmInvoicePayment(inv, invoiceNumber, button));
+          card.appendChild(button);
+        }
         list.appendChild(card);
       });
+    }
+
+    function renderConfirmedPaidInvoices(invoices) {
+      if (!invoices?.length) return;
+      document.getElementById("confirmedPaidInvoices").hidden = false;
+      const list = document.getElementById("confirmedPaidInvoiceList");
+      for (const invoice of invoices) {
+        const card = document.createElement("article");
+        card.className = "current-quote-card";
+        card.innerHTML = `<div class="current-quote-number">INVOICE ${escapeHtml(invoice.invoiceNumber)}</div><div class="current-quote-status ready">Paid</div><div class="current-quote-total">${formatMoney(invoice.total || 0)}</div>`;
+        list.appendChild(card);
+      }
     }
 
     function configurePromotionalTabs(){
@@ -2850,6 +2897,7 @@
       configurePromotionalTabs();
       renderPromotionalPreviousOrders(PROMOTIONAL_PREVIOUS_ORDERS);
       renderUnpaidInvoices(ORGANIZATION_UNPAID_INVOICES);
+      renderConfirmedPaidInvoices(profilePayload.confirmedPaidInvoices);
 
 
       /*
