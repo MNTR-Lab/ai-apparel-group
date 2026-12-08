@@ -203,6 +203,14 @@
       overflow: hidden;
     }
 
+    [data-organization="org_f1256300cc"] .organization-label {
+      color: #f5d16c;
+    }
+
+    [data-organization="org_f1256300cc"] .progress-fill {
+      background: linear-gradient(90deg, var(--navy), #f5d16c);
+    }
+
     .organization-logo img,
     .organization-logo object {
       width: 100%;
@@ -2155,6 +2163,7 @@
         );
 
 
+      document.documentElement.dataset.organization = ORGANIZATION.id;
       document.documentElement.style.setProperty("--navy", ORGANIZATION.primaryColor || "#111827");
 
       if (ORGANIZATION.logo) {
