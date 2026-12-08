@@ -92,9 +92,9 @@ Deno.serve(async(req:Request)=>{
     const key = body?.invoiceKey;
     if (typeof key !== "string" || !key) return out({error:"Invoice required"},400);
     if (confirmedKeys.has(key)) return out({ok:true});
-    const invoice = invoiceRows.find(row => paymentKey(row) === key && String(row.paymentStatus).toUpperCase() === "UNPAID");
+    const invoice = invoiceRows.find(row => paymentKey(row) === key);
     if (!invoice) {
-      return out({error:"Unpaid invoice not found"},404);
+      return out({error:"Open invoice not found"},404);
     }
     const {error} = await sb.from("ai_apparel_rewards_invoice_payment_confirmations")
       .upsert({
@@ -112,7 +112,7 @@ Deno.serve(async(req:Request)=>{
     }
   }
   const unpaidInvoices = invoiceRows.filter(invoice => !confirmedKeys.has(paymentKey(invoice) || "")).map(invoice => ({
-    ...invoice, paymentKey: isSuperAdmin && String(invoice.paymentStatus).toUpperCase() === "UNPAID" ? paymentKey(invoice) : null
+    ...invoice, paymentKey: isSuperAdmin ? paymentKey(invoice) : null
   }));
   const confirmedPaidInvoices = (confirmations || []).map(row => ({
     invoiceNumber:row.invoice_number, total:row.invoice_total, paymentStatus:"PAID"
