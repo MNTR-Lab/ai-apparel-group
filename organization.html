@@ -211,6 +211,14 @@
       background: linear-gradient(90deg, var(--navy), #f5d16c);
     }
 
+    [data-organization="org_eeb2a6ef8a"] .organization-label {
+      color: #b3c5cf;
+    }
+
+    [data-organization="org_eeb2a6ef8a"] .progress-fill {
+      background: linear-gradient(90deg, var(--navy), #79909f);
+    }
+
     .organization-logo img,
     .organization-logo object {
       width: 100%;
@@ -1665,7 +1673,8 @@
       ORGANIZATION.shortName = org.short_name || "--";
       ORGANIZATION.status = org.status || "active";
       ORGANIZATION.logo = org.logo_url || "";
-      ORGANIZATION.primaryColor = meta.primary_color || (ORGANIZATION.id === "org_lenoir_rhyne_bears" ? "#98002E" : "#1D3C7A");
+      const brandColors = {org_lenoir_rhyne_bears: "#98002E", org_eeb2a6ef8a: "#243D59"};
+      ORGANIZATION.primaryColor = meta.primary_color || brandColors[ORGANIZATION.id] || "#1D3C7A";
       ORGANIZATION.secondaryColor = meta.accent_color || "#FFFFFF";
       ORGANIZATION.accentColor = meta.secondary_color || "#000000";
       ORGANIZATION.shopify.connected = Boolean(companyStore);
