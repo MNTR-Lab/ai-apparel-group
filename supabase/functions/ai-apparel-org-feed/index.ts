@@ -2,7 +2,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type, authorization, apikey","Access-Control-Allow-Methods":"GET,POST,OPTIONS"};
 const out=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
-function paymentKey(invoice: {draftNumber?: string; source: string; quoteId?: string; historicalOrderId?: string}) {
+function paymentKey(invoice: {draftNumber?: string; source: string; quoteId?: string; historicalOrderId?: string; shopifyOrderId?: string}) {
+  if (invoice.shopifyOrderId) return "shopify-order:" + invoice.shopifyOrderId;
   if (invoice.draftNumber) return "draft:" + invoice.draftNumber.trim().replace(/^#/, "").toUpperCase();
   const id = invoice.quoteId || invoice.historicalOrderId;
   return id ? invoice.source + ":" + id : null;
@@ -86,7 +87,16 @@ Deno.serve(async(req:Request)=>{
     .select("invoice_key,invoice_number,invoice_total").eq("organization_id",org).order("confirmed_at",{ascending:false});
   if (confirmationError) throw confirmationError;
   const confirmedKeys = new Set((confirmations || []).map(row => row.invoice_key));
-  const seen=new Set<string>(); const invoiceRows=[...crmPending,...liveQuoteUnpaid,...historicalUnpaid].filter((x:any)=>{const key=String(x.draftNumber||x.invoiceNumber||x.quoteNumber||""); if(!key||seen.has(key)) return false; seen.add(key); return true;});
+  const trackedShopifyInvoices = (integration || []).filter(i => i.provider === "shopify" && i.enabled)
+    .flatMap(i => Array.isArray(i.metadata?.tracked_open_invoices) ? i.metadata.tracked_open_invoices : [])
+    .filter(invoice => !orders?.some(order => order.external_order_id === invoice.shopifyOrderId &&
+      ["PAID", "REFUNDED", "VOIDED", "CANCELLED"].includes(String(order.payment_status).toUpperCase())))
+    .map(invoice => ({
+      invoiceNumber: invoice.invoiceNumber, draftNumber: null, quoteNumber: null,
+      shopifyOrderId: invoice.shopifyOrderId, date: invoice.date, total: Number(invoice.outstandingAmount),
+      paymentStatus: invoice.paymentStatus, paymentUrl: null, source: "Shopify Order"
+    }));
+  const seen=new Set<string>(); const invoiceRows=[...trackedShopifyInvoices,...crmPending,...liveQuoteUnpaid,...historicalUnpaid].filter((x:any)=>{const key=String(x.draftNumber||x.invoiceNumber||x.quoteNumber||""); if(!key||seen.has(key)) return false; seen.add(key); return true;});
   if (confirmingPayment) {
     const body = await req.json().catch(() => null);
     const key = body?.invoiceKey;
